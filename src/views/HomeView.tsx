@@ -178,7 +178,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             Check-in harian & jurnal refleksi
           </h2>
           <span className="text-xs text-slate-500 hidden sm:inline">
-            Tersimpan otomatis di perambanmu
+            Progres tersimpan otomatis
           </span>
         </div>
 

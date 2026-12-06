@@ -498,17 +498,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
 
-          {/* Indikator Penyimpanan Lokal */}
+          {/* Indikator Penyimpanan Progres */}
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <p className="text-[11px] font-semibold text-slate-700">
-                Penyimpanan Lokal Aktif
+                Progres Tersimpan
               </p>
             </div>
             <p className="text-[10px] text-slate-500 mt-1 leading-relaxed">
-              Perubahan posisi kartu, riwayat AI, dan progres kuis tersimpan
-              otomatis di peramban Anda.
+              Seluruh perubahan dan progresmu otomatis tersimpan aman.
             </p>
           </div>
 
