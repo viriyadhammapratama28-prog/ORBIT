@@ -96,7 +96,7 @@ export class ChatController {
       throw new Error("Pesan tidak boleh kosong");
     }
 
-    const context = userContext || AuthModel.getCurrentUser();
+    const context = userContext || (await AuthModel.getCurrentUser());
 
     const userMsg: ChatMessage = {
       id: `msg-mental-user-${Date.now()}`,
@@ -164,7 +164,7 @@ export class ChatController {
       throw new Error("Pertanyaan tidak boleh kosong");
     }
 
-    const context = userContext || AuthModel.getCurrentUser();
+    const context = userContext || (await AuthModel.getCurrentUser());
 
     const userMsg: ChatMessage = {
       id: `msg-major-user-${Date.now()}`,

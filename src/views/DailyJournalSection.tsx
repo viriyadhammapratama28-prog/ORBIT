@@ -26,8 +26,12 @@ interface DailyJournalSectionProps {
   records: DailyRecordsMap;
   selectedDate: string;
   onSelectDate: (dateStr: string) => void;
-  onSaveCheckin: (dateStr: string, moodId: string, moodNote?: string) => void;
-  onSaveJournal: (dateStr: string, journalText: string) => void;
+  onSaveCheckin: (
+    dateStr: string,
+    moodId: string,
+    moodNote?: string
+  ) => void | Promise<void>;
+  onSaveJournal: (dateStr: string, journalText: string) => void | Promise<void>;
   onRequestValidation: (
     dateStr: string,
     journalText?: string,
@@ -108,7 +112,7 @@ export const DailyJournalSection: React.FC<DailyJournalSectionProps> = ({
   const handleSaveAndValidate = async () => {
     if (!journalText.trim()) return;
     // Save first then validate
-    onSaveJournal(selectedDate, journalText);
+    await onSaveJournal(selectedDate, journalText);
     await onRequestValidation(
       selectedDate,
       journalText,

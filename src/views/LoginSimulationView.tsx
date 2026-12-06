@@ -45,49 +45,52 @@ export const LoginSimulationView: React.FC<LoginSimulationViewProps> = ({
     interestField: "Sains & Teknologi Komputer",
   });
 
-  const handleSelectDemo = (accountId: string) => {
+  const handleSelectDemo = async (accountId: string) => {
     setIsLoading(true);
     setErrorMessage(null);
-    setTimeout(() => {
-      const user = AuthController.loginWithDemo(accountId);
-      setIsLoading(false);
+    try {
+      const user = await AuthController.loginWithDemo(accountId);
       onLoginSuccess(user);
-    }, 250);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleManualLogin = (e: React.FormEvent) => {
+  const handleManualLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setIsLoading(true);
 
-    setTimeout(() => {
-      const result = AuthController.loginWithCredentials(
+    try {
+      const result = await AuthController.loginWithCredentials(
         manualEmail,
         manualPassword
       );
-      setIsLoading(false);
       if (result.success && result.user) {
         onLoginSuccess(result.user);
       } else {
         setErrorMessage(result.error || "Gagal masuk.");
       }
-    }, 250);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleRegisterSubmit = (e: React.FormEvent) => {
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setIsLoading(true);
 
-    setTimeout(() => {
-      const result = AuthController.register(regData);
-      setIsLoading(false);
+    try {
+      const result = await AuthController.register(regData);
       if (result.success && result.user) {
         onLoginSuccess(result.user);
       } else {
         setErrorMessage(result.error || "Gagal mendaftar.");
       }
-    }, 250);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (

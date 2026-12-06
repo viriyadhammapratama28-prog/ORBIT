@@ -15,7 +15,7 @@ export interface RegisterInput {
 }
 
 export class AuthController {
-  static getCurrentUser(): UserProfile | null {
+  static async getCurrentUser(): Promise<UserProfile | null> {
     return AuthModel.getCurrentUser();
   }
 
@@ -23,16 +23,19 @@ export class AuthController {
     return AuthModel.getDemoAccounts();
   }
 
-  static loginWithDemo(accountId: string): UserProfile {
-    const found = DEMO_ACCOUNTS.find((a) => a.id === accountId) || DEMO_ACCOUNTS[0];
-    AuthModel.setCurrentUser(found);
-    return found;
+  static async loginWithDemo(accountId: string): Promise<UserProfile> {
+    const fallbackDemo =
+      DEMO_ACCOUNTS.find((a) => a.id === accountId) || DEMO_ACCOUNTS[0];
+    const existing = await AuthModel.findUserById(fallbackDemo.id);
+    const user = existing || fallbackDemo;
+    await AuthModel.setCurrentUser(user);
+    return user;
   }
 
-  static loginWithCredentials(
+  static async loginWithCredentials(
     email: string,
     password?: string
-  ): { success: boolean; user?: UserProfile; error?: string } {
+  ): Promise<{ success: boolean; user?: UserProfile; error?: string }> {
     const cleanEmail = email.trim();
     if (!cleanEmail) {
       return { success: false, error: "Mohon masukkan email atau username Anda." };
@@ -46,33 +49,39 @@ export class AuthController {
     let user: UserProfile;
 
     if (matchedDemo) {
-      user = matchedDemo;
+      const existing = await AuthModel.findUserById(matchedDemo.id);
+      user = existing || matchedDemo;
     } else {
-      // Create a simulated user profile from provided credentials (has not completed context yet)
-      const usernamePart = cleanEmail.split("@")[0] || "Pengunjung";
-      const formattedName = usernamePart
-        .replace(/[._-]/g, " ")
-        .replace(/\b\w/g, (l) => l.toUpperCase());
+      const existingByEmail = await AuthModel.findUserByEmail(cleanEmail);
+      if (existingByEmail) {
+        user = existingByEmail;
+      } else {
+        // Create a simulated user profile from provided credentials (has not completed context yet)
+        const usernamePart = cleanEmail.split("@")[0] || "Pengunjung";
+        const formattedName = usernamePart
+          .replace(/[._-]/g, " ")
+          .replace(/\b\w/g, (l) => l.toUpperCase());
 
-      user = {
-        id: `user-custom-${Date.now()}`,
-        name: formattedName,
-        email: cleanEmail,
-        role: "Pengunjung / Belum Ada Konteks",
-        institution: "Eksplorasi Mandiri",
-        interestField: "Multi Disiplin",
-        statusBadge: "Sesi Baru",
-        hasCompletedContext: false,
-      };
+        user = {
+          id: `user-custom-${Date.now()}`,
+          name: formattedName,
+          email: cleanEmail,
+          role: "Pengunjung / Belum Ada Konteks",
+          institution: "Eksplorasi Mandiri",
+          interestField: "Multi Disiplin",
+          statusBadge: "Sesi Baru",
+          hasCompletedContext: false,
+        };
+      }
     }
 
-    AuthModel.setCurrentUser(user);
+    await AuthModel.setCurrentUser(user);
     return { success: true, user };
   }
 
-  static register(
+  static async register(
     input: RegisterInput
-  ): { success: boolean; user?: UserProfile; error?: string } {
+  ): Promise<{ success: boolean; user?: UserProfile; error?: string }> {
     const cleanName = input.name.trim();
     const cleanEmail = input.email.trim();
 
@@ -94,14 +103,14 @@ export class AuthController {
       hasCompletedContext: false, // Must fill 2-step context form first
     };
 
-    AuthModel.setCurrentUser(newUser);
+    await AuthModel.setCurrentUser(newUser);
     return { success: true, user: newUser };
   }
 
-  static updateContext(
+  static async updateContext(
     currentUser: UserProfile,
     contextData: UserContextData
-  ): UserProfile {
+  ): Promise<UserProfile> {
     const updated: UserProfile = {
       ...currentUser,
       ...contextData,
@@ -109,11 +118,11 @@ export class AuthController {
     };
     // Re-format dynamic role
     updated.role = formatUserRole(updated);
-    AuthModel.setCurrentUser(updated);
+    await AuthModel.setCurrentUser(updated);
     return updated;
   }
 
-  static logout(): void {
-    AuthModel.clearCurrentUser();
+  static async logout(): Promise<void> {
+    await AuthModel.clearCurrentUser();
   }
 }

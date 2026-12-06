@@ -1,3 +1,5 @@
+import { canUseSupabase, getSupabaseClient } from "@/lib/supabaseClient";
+import { AuthModel } from "./AuthModel";
 import { CardItem, SEED_CARDS } from "./CardModel";
 
 export type BoardId = "major" | "mental";
@@ -90,7 +92,15 @@ export const BOARD_DEFINITIONS: Record<BoardId, BoardDefinition> = {
   },
 };
 
+interface AcademicStateRow {
+  id: string;
+  user_id: string;
+  cards: CardItem[];
+  updated_at?: string;
+}
+
 const STORAGE_KEY_CARDS = "ruangmaba_cards_v1";
+const TABLE_NAME = "academic_states";
 
 export class BoardModel {
   static getBoardDefinition(boardId: BoardId): BoardDefinition {
@@ -101,19 +111,28 @@ export class BoardModel {
     return [BOARD_DEFINITIONS.major, BOARD_DEFINITIONS.mental];
   }
 
-  static getCards(): CardItem[] {
+  private static resolveUserId(userId?: string): string {
+    return userId || AuthModel.getCachedUserId();
+  }
+
+  private static getStorageKey(userId: string): string {
+    return userId === "default" ? STORAGE_KEY_CARDS : `${STORAGE_KEY_CARDS}_${userId}`;
+  }
+
+  private static getLocalCards(userId: string): CardItem[] {
     if (typeof window === "undefined") {
       return SEED_CARDS;
     }
+    const key = this.getStorageKey(userId);
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY_CARDS);
+      const raw = window.localStorage.getItem(key);
       if (!raw) {
-        window.localStorage.setItem(STORAGE_KEY_CARDS, JSON.stringify(SEED_CARDS));
+        window.localStorage.setItem(key, JSON.stringify(SEED_CARDS));
         return SEED_CARDS;
       }
       const parsed = JSON.parse(raw) as CardItem[];
       if (!Array.isArray(parsed) || parsed.length === 0) {
-        window.localStorage.setItem(STORAGE_KEY_CARDS, JSON.stringify(SEED_CARDS));
+        window.localStorage.setItem(key, JSON.stringify(SEED_CARDS));
         return SEED_CARDS;
       }
       return parsed;
@@ -122,19 +141,104 @@ export class BoardModel {
     }
   }
 
-  static saveCards(cards: CardItem[]): void {
+  private static setLocalCards(cards: CardItem[], userId: string): void {
     if (typeof window === "undefined") return;
     try {
-      window.localStorage.setItem(STORAGE_KEY_CARDS, JSON.stringify(cards));
+      window.localStorage.setItem(this.getStorageKey(userId), JSON.stringify(cards));
     } catch {
       // Ignore quota errors
     }
   }
 
-  static resetToSeed(): CardItem[] {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(STORAGE_KEY_CARDS, JSON.stringify(SEED_CARDS));
+  static async getCards(userId?: string): Promise<CardItem[]> {
+    const uid = this.resolveUserId(userId);
+
+    if (canUseSupabase()) {
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          const { data, error } = await client
+            .from(TABLE_NAME)
+            .select("*")
+            .eq("id", uid)
+            .maybeSingle();
+
+          if (!error) {
+            const row = data as AcademicStateRow | null;
+            if (row && Array.isArray(row.cards) && row.cards.length > 0) {
+              this.setLocalCards(row.cards, uid);
+              return row.cards;
+            }
+
+            // State not yet in Supabase: seed & upsert
+            const initial = this.getLocalCards(uid);
+            await client.from(TABLE_NAME).upsert(
+              {
+                id: uid,
+                user_id: uid,
+                cards: initial,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: "id" }
+            );
+            return initial;
+          }
+        } catch {
+          // Fallback to localStorage
+        }
+      }
     }
+
+    return this.getLocalCards(uid);
+  }
+
+  static async saveCards(cards: CardItem[], userId?: string): Promise<void> {
+    const uid = this.resolveUserId(userId);
+    this.setLocalCards(cards, uid);
+
+    if (canUseSupabase()) {
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          await client.from(TABLE_NAME).upsert(
+            {
+              id: uid,
+              user_id: uid,
+              cards,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "id" }
+          );
+        } catch {
+          // Already saved to localStorage fallback
+        }
+      }
+    }
+  }
+
+  static async resetToSeed(userId?: string): Promise<CardItem[]> {
+    const uid = this.resolveUserId(userId);
+    this.setLocalCards(SEED_CARDS, uid);
+
+    if (canUseSupabase()) {
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          await client.from(TABLE_NAME).upsert(
+            {
+              id: uid,
+              user_id: uid,
+              cards: SEED_CARDS,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "id" }
+          );
+        } catch {
+          // Already reset in localStorage fallback
+        }
+      }
+    }
+
     return SEED_CARDS;
   }
 }

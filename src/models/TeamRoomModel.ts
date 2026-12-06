@@ -1,7 +1,10 @@
 // ============================================================================
-// TeamRoomModel.ts — Data model, interfaces & localStorage persistence
+// TeamRoomModel.ts — Data model, interfaces & Supabase + localStorage persistence
 // for the "Ruang Tim" collaborative workspace feature.
 // ============================================================================
+
+import { canUseSupabase, getSupabaseClient } from "@/lib/supabaseClient";
+import { AuthModel } from "./AuthModel";
 
 // --------------- Interfaces ---------------
 
@@ -65,6 +68,49 @@ export interface TeamProject {
   tasks: TaskCard[];
   discussions: DiscussionThread[];
   docs: DocLink[];
+}
+
+interface TeamProjectRow {
+  id: string;
+  user_id: string;
+  project_id: string;
+  title: string;
+  course_name: string;
+  deadline: string;
+  members: TeamMember[];
+  tasks: TaskCard[];
+  discussions: DiscussionThread[];
+  docs: DocLink[];
+  updated_at?: string;
+}
+
+function toSupabaseRow(project: TeamProject, userId: string): TeamProjectRow {
+  return {
+    id: `${userId}::${project.id}`,
+    user_id: userId,
+    project_id: project.id,
+    title: project.title,
+    course_name: project.courseName,
+    deadline: project.deadline,
+    members: project.members,
+    tasks: project.tasks,
+    discussions: project.discussions,
+    docs: project.docs,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function fromSupabaseRow(row: TeamProjectRow): TeamProject {
+  return {
+    id: row.project_id || row.id,
+    title: row.title,
+    courseName: row.course_name,
+    deadline: row.deadline,
+    members: Array.isArray(row.members) ? row.members : [],
+    tasks: Array.isArray(row.tasks) ? row.tasks : [],
+    discussions: Array.isArray(row.discussions) ? row.discussions : [],
+    docs: Array.isArray(row.docs) ? row.docs : [],
+  };
 }
 
 // --------------- Status column metadata ---------------
@@ -215,47 +261,145 @@ function buildSeedProjects(): TeamProject[] {
 
 // --------------- Persistence ---------------
 
+const TABLE_NAME = "team_projects";
+
 export class TeamRoomModel {
   private static readonly STORAGE_KEY = "ruangmaba_team_rooms";
 
-  static getAllProjects(): TeamProject[] {
+  private static resolveUserId(userId?: string): string {
+    return userId || AuthModel.getCachedUserId();
+  }
+
+  private static getStorageKey(userId: string): string {
+    return userId === "default" ? this.STORAGE_KEY : `${this.STORAGE_KEY}_${userId}`;
+  }
+
+  private static getLocalProjects(userId: string): TeamProject[] {
     if (typeof window === "undefined") return buildSeedProjects();
+    const key = this.getStorageKey(userId);
     try {
-      const stored = localStorage.getItem(this.STORAGE_KEY);
+      const stored = window.localStorage.getItem(key);
       if (!stored) {
         const seed = buildSeedProjects();
-        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(seed));
+        window.localStorage.setItem(key, JSON.stringify(seed));
         return seed;
       }
-      return JSON.parse(stored);
+      return JSON.parse(stored) as TeamProject[];
     } catch {
       return buildSeedProjects();
     }
   }
 
-  static saveProjects(projects: TeamProject[]): void {
-    if (typeof window !== "undefined") {
-      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(projects));
+  private static setLocalProjects(projects: TeamProject[], userId: string): void {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(this.getStorageKey(userId), JSON.stringify(projects));
+    } catch {
+      // Ignore quota errors
     }
   }
 
-  static saveProject(project: TeamProject): TeamProject[] {
-    const all = this.getAllProjects();
+  static async getAllProjects(userId?: string): Promise<TeamProject[]> {
+    const uid = this.resolveUserId(userId);
+
+    if (canUseSupabase()) {
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          const { data, error } = await client
+            .from(TABLE_NAME)
+            .select("*")
+            .eq("user_id", uid);
+
+          if (!error && Array.isArray(data)) {
+            if (data.length > 0) {
+              const projects = (data as TeamProjectRow[]).map(fromSupabaseRow);
+              this.setLocalProjects(projects, uid);
+              return projects;
+            }
+
+            // Table empty for this user: seed initial data & upsert
+            const initial = this.getLocalProjects(uid);
+            const rows = initial.map((p) => toSupabaseRow(p, uid));
+            if (rows.length > 0) {
+              await client.from(TABLE_NAME).upsert(rows, { onConflict: "id" });
+            }
+            return initial;
+          }
+        } catch {
+          // Fallback to localStorage
+        }
+      }
+    }
+
+    return this.getLocalProjects(uid);
+  }
+
+  static async saveProjects(projects: TeamProject[], userId?: string): Promise<void> {
+    const uid = this.resolveUserId(userId);
+    this.setLocalProjects(projects, uid);
+
+    if (canUseSupabase()) {
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          const rows = projects.map((p) => toSupabaseRow(p, uid));
+          if (rows.length > 0) {
+            await client.from(TABLE_NAME).upsert(rows, { onConflict: "id" });
+          }
+        } catch {
+          // Already persisted in localStorage fallback
+        }
+      }
+    }
+  }
+
+  static async saveProject(project: TeamProject, userId?: string): Promise<TeamProject[]> {
+    const uid = this.resolveUserId(userId);
+    const all = this.getLocalProjects(uid);
     const idx = all.findIndex((p) => p.id === project.id);
     if (idx >= 0) {
       all[idx] = project;
     } else {
       all.push(project);
     }
-    this.saveProjects(all);
+    this.setLocalProjects(all, uid);
+
+    if (canUseSupabase()) {
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          await client
+            .from(TABLE_NAME)
+            .upsert(toSupabaseRow(project, uid), { onConflict: "id" });
+        } catch {
+          // Already persisted in localStorage fallback
+        }
+      }
+    }
+
     return all;
   }
 
-  static resetToSeed(): TeamProject[] {
+  static async resetToSeed(userId?: string): Promise<TeamProject[]> {
+    const uid = this.resolveUserId(userId);
     const seed = buildSeedProjects();
-    if (typeof window !== "undefined") {
-      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(seed));
+    this.setLocalProjects(seed, uid);
+
+    if (canUseSupabase()) {
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          await client.from(TABLE_NAME).delete().eq("user_id", uid);
+          await client
+            .from(TABLE_NAME)
+            .upsert(seed.map((p) => toSupabaseRow(p, uid)), { onConflict: "id" });
+        } catch {
+          // Already reset in localStorage fallback
+        }
+      }
     }
+
     return seed;
   }
 }

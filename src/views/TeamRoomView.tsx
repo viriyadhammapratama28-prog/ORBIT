@@ -147,14 +147,14 @@ const KanbanTab: React.FC<{
     ? project.tasks.filter((t) => t.assigneeId === filterPJ)
     : project.tasks;
 
-  const moveTask = (taskId: string, dir: "left" | "right") => {
+  const moveTask = async (taskId: string, dir: "left" | "right") => {
     const statusOrder: TaskStatus[] = ["todo", "in-progress", "done"];
     const task = project.tasks.find((t) => t.id === taskId);
     if (!task) return;
     const idx = statusOrder.indexOf(task.status);
     const newIdx = dir === "right" ? idx + 1 : idx - 1;
     if (newIdx < 0 || newIdx >= statusOrder.length) return;
-    const updated = TeamRoomController.moveTask(
+    const updated = await TeamRoomController.moveTask(
       { ...project, tasks: project.tasks.map((t) => ({ ...t })) },
       taskId,
       statusOrder[newIdx]
@@ -165,9 +165,9 @@ const KanbanTab: React.FC<{
     }
   };
 
-  const handleAddTask = () => {
+  const handleAddTask = async () => {
     if (!newTitle.trim()) return;
-    const updated = TeamRoomController.addTask(
+    const updated = await TeamRoomController.addTask(
       { ...project, tasks: [...project.tasks] },
       newTitle.trim(),
       newPJ,
@@ -177,10 +177,10 @@ const KanbanTab: React.FC<{
     setNewTitle("");
   };
 
-  const handleAddComment = () => {
+  const handleAddComment = async () => {
     if (!commentText.trim() || !modalTask) return;
     const authorId = project.members[0]?.id || "";
-    const updated = TeamRoomController.addTaskComment(
+    const updated = await TeamRoomController.addTaskComment(
       { ...project, tasks: project.tasks.map((t) => ({ ...t, comments: [...t.comments] })) },
       modalTask.id,
       authorId,
@@ -192,8 +192,8 @@ const KanbanTab: React.FC<{
     setCommentText("");
   };
 
-  const handleChangeStatus = (taskId: string, newStatus: TaskStatus) => {
-    const updated = TeamRoomController.moveTask(
+  const handleChangeStatus = async (taskId: string, newStatus: TaskStatus) => {
+    const updated = await TeamRoomController.moveTask(
       { ...project, tasks: project.tasks.map((t) => ({ ...t })) },
       taskId,
       newStatus
@@ -204,8 +204,8 @@ const KanbanTab: React.FC<{
     }
   };
 
-  const handleChangePJ = (taskId: string, newAssignee: string) => {
-    const updated = TeamRoomController.updateTaskAssignee(
+  const handleChangePJ = async (taskId: string, newAssignee: string) => {
+    const updated = await TeamRoomController.updateTaskAssignee(
       { ...project, tasks: project.tasks.map((t) => ({ ...t })) },
       taskId,
       newAssignee
@@ -512,10 +512,10 @@ const DiscussionTab: React.FC<{
   const getMember = (id: string) => project.members.find((m) => m.id === id);
   const thread = project.discussions.find((d) => d.id === activeThread);
 
-  const handleNewThread = () => {
+  const handleNewThread = async () => {
     if (!newThreadTitle.trim()) return;
     const authorId = project.members[0]?.id || "";
-    const updated = TeamRoomController.addThread(
+    const updated = await TeamRoomController.addThread(
       { ...project, discussions: [...project.discussions] },
       newThreadTitle.trim(),
       authorId
@@ -525,10 +525,10 @@ const DiscussionTab: React.FC<{
     setNewThreadTitle("");
   };
 
-  const handleReply = () => {
+  const handleReply = async () => {
     if (!replyText.trim() || !activeThread) return;
     const authorId = project.members[0]?.id || "";
-    const updated = TeamRoomController.addReply(
+    const updated = await TeamRoomController.addReply(
       { ...project, discussions: project.discussions.map((d) => ({ ...d, replies: [...d.replies] })) },
       activeThread,
       authorId,
@@ -668,10 +668,10 @@ const DocsTab: React.FC<{
 
   const getMember = (id: string) => project.members.find((m) => m.id === id);
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!title.trim() || !url.trim()) return;
     const addedBy = project.members[0]?.id || "";
-    const updated = TeamRoomController.addDocLink(
+    const updated = await TeamRoomController.addDocLink(
       { ...project, docs: [...project.docs] },
       title.trim(),
       url.trim(),
@@ -917,9 +917,18 @@ export const TeamRoomView: React.FC = () => {
   const [showCreateForm, setShowCreateForm] = useState(false);
 
   useEffect(() => {
-    const loaded = TeamRoomController.loadProjects();
-    setProjects(loaded);
-    if (loaded.length > 0) setActiveProjectId(loaded[0].id);
+    let cancelled = false;
+    const init = async () => {
+      const loaded = await TeamRoomController.loadProjects();
+      if (!cancelled) {
+        setProjects(loaded);
+        if (loaded.length > 0) setActiveProjectId(loaded[0].id);
+      }
+    };
+    void init();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const activeProject = projects.find((p) => p.id === activeProjectId);
@@ -934,13 +943,13 @@ export const TeamRoomView: React.FC = () => {
     []
   );
 
-  const handleCreateProject = (input: {
+  const handleCreateProject = async (input: {
     title: string;
     courseName: string;
     deadline: string;
     members: { name: string; role: "Ketua Tim" | "Anggota" }[];
   }) => {
-    const updated = TeamRoomController.createProject(input);
+    const updated = await TeamRoomController.createProject(input);
     setProjects(updated);
     setActiveProjectId(updated[updated.length - 1].id);
     setShowCreateForm(false);

@@ -1,5 +1,6 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { CardItem } from "@/models/CardModel";
+import { BoardModel } from "@/models/BoardModel";
 import { BoardController } from "./boardController";
 
 export interface QuizQuestion {
@@ -161,19 +162,25 @@ export class MajorController {
     let workingCards = [...currentCards];
 
     result.recommendations.forEach((rec) => {
-      workingCards = BoardController.createCard(workingCards, {
-        boardId: "major",
-        columnId: "col-major-rec",
-        title: rec.majorName,
-        subtitle: rec.faculty,
-        description: rec.reason,
-        labelName: rec.categoryLabel || "Rekomendasi AI",
-        labelColor: "indigo",
-        matchPercentage: rec.matchPercentage,
-        coursePreview: rec.coursePreview,
-        checklistItems: rec.researchChecklist,
-      });
+      workingCards = BoardController.createCard(
+        workingCards,
+        {
+          boardId: "major",
+          columnId: "col-major-rec",
+          title: rec.majorName,
+          subtitle: rec.faculty,
+          description: rec.reason,
+          labelName: rec.categoryLabel || "Rekomendasi AI",
+          labelColor: "indigo",
+          matchPercentage: rec.matchPercentage,
+          coursePreview: rec.coursePreview,
+          checklistItems: rec.researchChecklist,
+        },
+        false
+      );
     });
+
+    await BoardModel.saveCards(workingCards);
 
     return { updatedCards: workingCards, result };
   }

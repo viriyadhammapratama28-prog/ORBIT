@@ -43,16 +43,16 @@ export interface ValidationResult {
 }
 
 export class DailyRecordController {
-  static loadRecords(): DailyRecordsMap {
+  static async loadRecords(): Promise<DailyRecordsMap> {
     return DailyRecordModel.getAllRecords();
   }
 
-  static saveCheckin(
+  static async saveCheckin(
     dateStr: string,
     moodId: string,
     moodNote?: string
-  ): DailyRecord {
-    const existing = DailyRecordModel.getRecordByDate(dateStr) || {
+  ): Promise<DailyRecord> {
+    const existing = (await DailyRecordModel.getRecordByDate(dateStr)) || {
       date: dateStr,
     };
     const moodOpt = MOOD_OPTIONS.find((m) => m.id === moodId);
@@ -66,12 +66,15 @@ export class DailyRecordController {
       checkinTime: DailyRecordModel.formatTimeShort(),
     };
 
-    DailyRecordModel.saveRecord(updated);
+    await DailyRecordModel.saveRecord(updated);
     return updated;
   }
 
-  static saveJournal(dateStr: string, journalText: string): DailyRecord {
-    const existing = DailyRecordModel.getRecordByDate(dateStr) || {
+  static async saveJournal(
+    dateStr: string,
+    journalText: string
+  ): Promise<DailyRecord> {
+    const existing = (await DailyRecordModel.getRecordByDate(dateStr)) || {
       date: dateStr,
     };
 
@@ -82,7 +85,7 @@ export class DailyRecordController {
       journalTime: DailyRecordModel.formatTimeShort(),
     };
 
-    DailyRecordModel.saveRecord(updated);
+    await DailyRecordModel.saveRecord(updated);
     return updated;
   }
 
@@ -93,10 +96,10 @@ export class DailyRecordController {
     moodNote?: string,
     userContext?: UserProfile | null
   ): Promise<DailyRecord> {
-    const existing = DailyRecordModel.getRecordByDate(dateStr) || {
+    const existing = (await DailyRecordModel.getRecordByDate(dateStr)) || {
       date: dateStr,
     };
-    const context = userContext || AuthModel.getCurrentUser();
+    const context = userContext || (await AuthModel.getCurrentUser());
 
     let validationResult: ValidationResult;
 
@@ -148,7 +151,7 @@ export class DailyRecordController {
       aiValidation,
     };
 
-    DailyRecordModel.saveRecord(updated);
+    await DailyRecordModel.saveRecord(updated);
     return updated;
   }
 

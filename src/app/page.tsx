@@ -63,26 +63,41 @@ export default function OrbitWorkspacePage() {
   const [isEditingContext, setIsEditingContext] = useState(false);
 
   useEffect(() => {
-    setCurrentUser(AuthController.getCurrentUser());
-    setCards(BoardController.loadInitialCards());
-    setIsHydrated(true);
+    let cancelled = false;
+    const hydrate = async () => {
+      const [user, loadedCards] = await Promise.all([
+        AuthController.getCurrentUser(),
+        BoardController.loadInitialCards(),
+      ]);
+      if (!cancelled) {
+        setCurrentUser(user);
+        setCards(loadedCards);
+        setIsHydrated(true);
+      }
+    };
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const handleLoginSuccess = (user: UserProfile) => {
+  const handleLoginSuccess = async (user: UserProfile) => {
     setCurrentUser(user);
     setActiveNavView("home");
+    const userCards = await BoardController.loadInitialCards();
+    setCards(userCards);
   };
 
-  const handleCompleteContext = (contextData: UserContextData) => {
+  const handleCompleteContext = async (contextData: UserContextData) => {
     if (!currentUser) return;
-    const updated = AuthController.updateContext(currentUser, contextData);
+    const updated = await AuthController.updateContext(currentUser, contextData);
     setCurrentUser(updated);
     setIsEditingContext(false);
     setActiveNavView("home");
   };
 
-  const handleLogout = () => {
-    AuthController.logout();
+  const handleLogout = async () => {
+    await AuthController.logout();
     setCurrentUser(null);
   };
 
@@ -188,15 +203,17 @@ export default function OrbitWorkspacePage() {
   };
 
   // Reset Demo Data
-  const handleResetDemoData = () => {
+  const handleResetDemoData = async () => {
     if (confirm("Pulihkan seluruh data awal dan reset progres di semua modul?")) {
-      const seedCards = BoardModel.resetToSeed();
       ChatController.clearMajorHistory();
       ChatController.clearMentalHistory();
       FlashcardModel.resetProgress();
       LearningMethodModel.resetResult();
-      DailyRecordModel.resetToSeed();
-      TeamRoomModel.resetToSeed();
+      const [seedCards] = await Promise.all([
+        BoardModel.resetToSeed(),
+        DailyRecordModel.resetToSeed(),
+        TeamRoomModel.resetToSeed(),
+      ]);
       setCards(seedCards);
       setSelectedCardId(null);
       setFocusedMajorForAI(null);

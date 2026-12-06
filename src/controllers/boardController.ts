@@ -16,7 +16,7 @@ export interface CreateCardInput {
 }
 
 export class BoardController {
-  static loadInitialCards(): CardItem[] {
+  static async loadInitialCards(): Promise<CardItem[]> {
     return BoardModel.getCards();
   }
 
@@ -26,7 +26,7 @@ export class BoardController {
       .sort((a, b) => a.order - b.order);
   }
 
-  static createCard(cards: CardItem[], input: CreateCardInput): CardItem[] {
+  static createCard(cards: CardItem[], input: CreateCardInput, persist = true): CardItem[] {
     const cleanTitle = input.title.trim();
     if (!cleanTitle) return cards;
 
@@ -68,7 +68,9 @@ export class BoardController {
     };
 
     const updated = [...cards, newCard];
-    BoardModel.saveCards(updated);
+    if (persist) {
+      void BoardModel.saveCards(updated);
+    }
     return updated;
   }
 
@@ -221,18 +223,23 @@ export class BoardController {
         color: "teal" as LabelColor,
       };
 
-      workingCards = this.createCard(workingCards, {
-        boardId: "mental",
-        columnId: target.colId,
-        title: ac.title,
-        subtitle: ac.subtitle,
-        description: ac.description,
-        labelName: ac.label,
-        labelColor: target.color,
-        checklistItems: ac.checklist,
-      });
+      workingCards = this.createCard(
+        workingCards,
+        {
+          boardId: "mental",
+          columnId: target.colId,
+          title: ac.title,
+          subtitle: ac.subtitle,
+          description: ac.description,
+          labelName: ac.label,
+          labelColor: target.color,
+          checklistItems: ac.checklist,
+        },
+        false
+      );
     });
 
+    void BoardModel.saveCards(workingCards);
     return workingCards;
   }
 }

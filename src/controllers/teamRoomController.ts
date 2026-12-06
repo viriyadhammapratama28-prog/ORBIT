@@ -20,16 +20,16 @@ import {
 export class TeamRoomController {
   // ---- Project CRUD ----
 
-  static loadProjects(): TeamProject[] {
+  static async loadProjects(): Promise<TeamProject[]> {
     return TeamRoomModel.getAllProjects();
   }
 
-  static createProject(input: {
+  static async createProject(input: {
     title: string;
     courseName: string;
     deadline: string;
     members: { name: string; role: "Ketua Tim" | "Anggota" }[];
-  }): TeamProject[] {
+  }): Promise<TeamProject[]> {
     const dotColors = [
       "bg-blue-500",
       "bg-rose-500",
@@ -63,12 +63,12 @@ export class TeamRoomController {
 
   // ---- Task CRUD ----
 
-  static addTask(
+  static async addTask(
     project: TeamProject,
     title: string,
     assigneeId: string,
     weight: number
-  ): TeamProject {
+  ): Promise<TeamProject> {
     const task: TaskCard = {
       id: generateId("tk"),
       title,
@@ -78,42 +78,42 @@ export class TeamRoomController {
       comments: [],
     };
     project.tasks.push(task);
-    TeamRoomModel.saveProject(project);
+    await TeamRoomModel.saveProject(project);
     return project;
   }
 
-  static moveTask(
+  static async moveTask(
     project: TeamProject,
     taskId: string,
     newStatus: TaskStatus
-  ): TeamProject {
+  ): Promise<TeamProject> {
     const task = project.tasks.find((t) => t.id === taskId);
     if (task) {
       task.status = newStatus;
-      TeamRoomModel.saveProject(project);
+      await TeamRoomModel.saveProject(project);
     }
     return project;
   }
 
-  static updateTaskAssignee(
+  static async updateTaskAssignee(
     project: TeamProject,
     taskId: string,
     newAssigneeId: string
-  ): TeamProject {
+  ): Promise<TeamProject> {
     const task = project.tasks.find((t) => t.id === taskId);
     if (task) {
       task.assigneeId = newAssigneeId;
-      TeamRoomModel.saveProject(project);
+      await TeamRoomModel.saveProject(project);
     }
     return project;
   }
 
-  static addTaskComment(
+  static async addTaskComment(
     project: TeamProject,
     taskId: string,
     authorId: string,
     text: string
-  ): TeamProject {
+  ): Promise<TeamProject> {
     const task = project.tasks.find((t) => t.id === taskId);
     if (task) {
       task.comments.push({
@@ -122,18 +122,18 @@ export class TeamRoomController {
         text,
         createdAt: new Date().toLocaleString("id-ID"),
       });
-      TeamRoomModel.saveProject(project);
+      await TeamRoomModel.saveProject(project);
     }
     return project;
   }
 
   // ---- Discussion CRUD ----
 
-  static addThread(
+  static async addThread(
     project: TeamProject,
     title: string,
     authorId: string
-  ): TeamProject {
+  ): Promise<TeamProject> {
     const thread: DiscussionThread = {
       id: generateId("disc"),
       title,
@@ -142,16 +142,16 @@ export class TeamRoomController {
       replies: [],
     };
     project.discussions.unshift(thread);
-    TeamRoomModel.saveProject(project);
+    await TeamRoomModel.saveProject(project);
     return project;
   }
 
-  static addReply(
+  static async addReply(
     project: TeamProject,
     threadId: string,
     authorId: string,
     text: string
-  ): TeamProject {
+  ): Promise<TeamProject> {
     const thread = project.discussions.find((d) => d.id === threadId);
     if (thread) {
       thread.replies.push({
@@ -160,20 +160,20 @@ export class TeamRoomController {
         text,
         createdAt: new Date().toLocaleString("id-ID"),
       });
-      TeamRoomModel.saveProject(project);
+      await TeamRoomModel.saveProject(project);
     }
     return project;
   }
 
   // ---- Docs CRUD ----
 
-  static addDocLink(
+  static async addDocLink(
     project: TeamProject,
     title: string,
     url: string,
     category: DocCategory,
     addedBy: string
-  ): TeamProject {
+  ): Promise<TeamProject> {
     const doc: DocLink = {
       id: generateId("doc"),
       title,
@@ -182,7 +182,7 @@ export class TeamRoomController {
       addedBy,
     };
     project.docs.push(doc);
-    TeamRoomModel.saveProject(project);
+    await TeamRoomModel.saveProject(project);
     return project;
   }
 }

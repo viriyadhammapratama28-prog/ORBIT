@@ -65,7 +65,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const flashcardProgress = FlashcardModel.getProgress();
   const totalFlashcards = FlashcardModel.getAllCards().length;
   const learningResult = LearningMethodModel.getSavedResult();
-  const teamProjectsCount = TeamRoomModel.getAllProjects().length;
+  const [teamProjectsCount, setTeamProjectsCount] = useState<number>(0);
 
   const riasecRecommendedCard = majorCards.find(
     (c) => c.matchPercentage !== undefined
@@ -79,20 +79,38 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [isValidating, setIsValidating] = useState<boolean>(false);
 
   useEffect(() => {
-    setRecords(DailyRecordController.loadRecords());
+    let cancelled = false;
+    const loadHomeData = async () => {
+      const [loadedRecords, loadedProjects] = await Promise.all([
+        DailyRecordController.loadRecords(),
+        TeamRoomModel.getAllProjects(),
+      ]);
+      if (!cancelled) {
+        setRecords(loadedRecords);
+        setTeamProjectsCount(loadedProjects.length);
+      }
+    };
+    void loadHomeData();
+    return () => {
+      cancelled = true;
+    };
   }, [resetKey]);
 
-  const handleSaveCheckin = (
+  const handleSaveCheckin = async (
     dateStr: string,
     moodId: string,
     moodNote?: string
   ) => {
-    const updated = DailyRecordController.saveCheckin(dateStr, moodId, moodNote);
+    const updated = await DailyRecordController.saveCheckin(
+      dateStr,
+      moodId,
+      moodNote
+    );
     setRecords((prev) => ({ ...prev, [dateStr]: updated }));
   };
 
-  const handleSaveJournal = (dateStr: string, text: string) => {
-    const updated = DailyRecordController.saveJournal(dateStr, text);
+  const handleSaveJournal = async (dateStr: string, text: string) => {
+    const updated = await DailyRecordController.saveJournal(dateStr, text);
     setRecords((prev) => ({ ...prev, [dateStr]: updated }));
   };
 
