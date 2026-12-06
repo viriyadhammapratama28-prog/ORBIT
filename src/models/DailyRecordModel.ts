@@ -1,4 +1,8 @@
-import { canUseSupabase, getSupabaseClient } from "@/lib/supabaseClient";
+import {
+  canUseSupabase,
+  getSupabaseClient,
+  logSupabaseError,
+} from "@/lib/supabaseClient";
 import { AuthModel } from "./AuthModel";
 
 export interface DailyMoodOption {
@@ -301,7 +305,9 @@ export class DailyRecordModel {
             .select("*")
             .eq("user_id", uid);
 
-          if (!error && Array.isArray(data)) {
+          if (error) {
+            logSupabaseError("DailyRecordModel.getAllRecords.select", error);
+          } else if (Array.isArray(data)) {
             if (data.length > 0) {
               const mapped: DailyRecordsMap = {};
               for (const row of data as DailyRecordRow[]) {
@@ -315,11 +321,17 @@ export class DailyRecordModel {
             const initial = this.getLocalRecords(uid);
             const seedRows = Object.values(initial).map((rec) => toSupabaseRow(rec, uid));
             if (seedRows.length > 0) {
-              await client.from(TABLE_NAME).upsert(seedRows, { onConflict: "id" });
+              const { error: seedError } = await client
+                .from(TABLE_NAME)
+                .upsert(seedRows, { onConflict: "id" });
+              if (seedError) {
+                logSupabaseError("DailyRecordModel.getAllRecords.seedUpsert", seedError);
+              }
             }
             return initial;
           }
-        } catch {
+        } catch (err) {
+          logSupabaseError("DailyRecordModel.getAllRecords", err);
           // Fallback to localStorage
         }
       }
@@ -341,15 +353,16 @@ export class DailyRecordModel {
             .eq("id", `${uid}::${dateStr}`)
             .maybeSingle();
 
-          if (!error && data) {
+          if (error) {
+            logSupabaseError("DailyRecordModel.getRecordByDate.select", error);
+          } else if (data) {
             return fromSupabaseRow(data as DailyRecordRow);
-          }
-
-          if (!error && !data) {
+          } else {
             const all = await this.getAllRecords(uid);
             return all[dateStr];
           }
-        } catch {
+        } catch (err) {
+          logSupabaseError("DailyRecordModel.getRecordByDate", err);
           // Fallback to localStorage
         }
       }
@@ -369,10 +382,15 @@ export class DailyRecordModel {
       const client = getSupabaseClient();
       if (client) {
         try {
-          await client
+          const { error } = await client
             .from(TABLE_NAME)
             .upsert(toSupabaseRow(record, uid), { onConflict: "id" });
-        } catch {
+
+          if (error) {
+            logSupabaseError("DailyRecordModel.saveRecord.upsert", error);
+          }
+        } catch (err) {
+          logSupabaseError("DailyRecordModel.saveRecord", err);
           // Already persisted in localStorage fallback
         }
       }
@@ -397,12 +415,24 @@ export class DailyRecordModel {
       const client = getSupabaseClient();
       if (client) {
         try {
-          await client.from(TABLE_NAME).delete().eq("user_id", uid);
+          const { error: deleteError } = await client
+            .from(TABLE_NAME)
+            .delete()
+            .eq("user_id", uid);
+          if (deleteError) {
+            logSupabaseError("DailyRecordModel.resetToSeed.delete", deleteError);
+          }
           const rows = Object.values(seed).map((rec) => toSupabaseRow(rec, uid));
           if (rows.length > 0) {
-            await client.from(TABLE_NAME).upsert(rows, { onConflict: "id" });
+            const { error: upsertError } = await client
+              .from(TABLE_NAME)
+              .upsert(rows, { onConflict: "id" });
+            if (upsertError) {
+              logSupabaseError("DailyRecordModel.resetToSeed.upsert", upsertError);
+            }
           }
-        } catch {
+        } catch (err) {
+          logSupabaseError("DailyRecordModel.resetToSeed", err);
           // Already reset in localStorage fallback
         }
       }

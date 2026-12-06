@@ -3,7 +3,11 @@
 // for the "Ruang Tim" collaborative workspace feature.
 // ============================================================================
 
-import { canUseSupabase, getSupabaseClient } from "@/lib/supabaseClient";
+import {
+  canUseSupabase,
+  getSupabaseClient,
+  logSupabaseError,
+} from "@/lib/supabaseClient";
 import { AuthModel } from "./AuthModel";
 
 // --------------- Interfaces ---------------
@@ -311,7 +315,9 @@ export class TeamRoomModel {
             .select("*")
             .eq("user_id", uid);
 
-          if (!error && Array.isArray(data)) {
+          if (error) {
+            logSupabaseError("TeamRoomModel.getAllProjects.select", error);
+          } else if (Array.isArray(data)) {
             if (data.length > 0) {
               const projects = (data as TeamProjectRow[]).map(fromSupabaseRow);
               this.setLocalProjects(projects, uid);
@@ -322,11 +328,17 @@ export class TeamRoomModel {
             const initial = this.getLocalProjects(uid);
             const rows = initial.map((p) => toSupabaseRow(p, uid));
             if (rows.length > 0) {
-              await client.from(TABLE_NAME).upsert(rows, { onConflict: "id" });
+              const { error: seedError } = await client
+                .from(TABLE_NAME)
+                .upsert(rows, { onConflict: "id" });
+              if (seedError) {
+                logSupabaseError("TeamRoomModel.getAllProjects.seedUpsert", seedError);
+              }
             }
             return initial;
           }
-        } catch {
+        } catch (err) {
+          logSupabaseError("TeamRoomModel.getAllProjects", err);
           // Fallback to localStorage
         }
       }
@@ -345,9 +357,15 @@ export class TeamRoomModel {
         try {
           const rows = projects.map((p) => toSupabaseRow(p, uid));
           if (rows.length > 0) {
-            await client.from(TABLE_NAME).upsert(rows, { onConflict: "id" });
+            const { error } = await client
+              .from(TABLE_NAME)
+              .upsert(rows, { onConflict: "id" });
+            if (error) {
+              logSupabaseError("TeamRoomModel.saveProjects.upsert", error);
+            }
           }
-        } catch {
+        } catch (err) {
+          logSupabaseError("TeamRoomModel.saveProjects", err);
           // Already persisted in localStorage fallback
         }
       }
@@ -369,10 +387,14 @@ export class TeamRoomModel {
       const client = getSupabaseClient();
       if (client) {
         try {
-          await client
+          const { error } = await client
             .from(TABLE_NAME)
             .upsert(toSupabaseRow(project, uid), { onConflict: "id" });
-        } catch {
+          if (error) {
+            logSupabaseError("TeamRoomModel.saveProject.upsert", error);
+          }
+        } catch (err) {
+          logSupabaseError("TeamRoomModel.saveProject", err);
           // Already persisted in localStorage fallback
         }
       }
@@ -390,11 +412,21 @@ export class TeamRoomModel {
       const client = getSupabaseClient();
       if (client) {
         try {
-          await client.from(TABLE_NAME).delete().eq("user_id", uid);
-          await client
+          const { error: deleteError } = await client
+            .from(TABLE_NAME)
+            .delete()
+            .eq("user_id", uid);
+          if (deleteError) {
+            logSupabaseError("TeamRoomModel.resetToSeed.delete", deleteError);
+          }
+          const { error: upsertError } = await client
             .from(TABLE_NAME)
             .upsert(seed.map((p) => toSupabaseRow(p, uid)), { onConflict: "id" });
-        } catch {
+          if (upsertError) {
+            logSupabaseError("TeamRoomModel.resetToSeed.upsert", upsertError);
+          }
+        } catch (err) {
+          logSupabaseError("TeamRoomModel.resetToSeed", err);
           // Already reset in localStorage fallback
         }
       }

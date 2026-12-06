@@ -1,4 +1,8 @@
-import { canUseSupabase, getSupabaseClient } from "@/lib/supabaseClient";
+import {
+  canUseSupabase,
+  getSupabaseClient,
+  logSupabaseError,
+} from "@/lib/supabaseClient";
 
 export type EducationStatus = "camaba" | "mahasiswa";
 
@@ -261,12 +265,15 @@ export class AuthModel {
             .eq("id", cached.id)
             .maybeSingle();
 
-          if (!error && data) {
+          if (error) {
+            logSupabaseError("AuthModel.getCurrentUser.select", error);
+          } else if (data) {
             const mapped = fromSupabaseRow(data as UserProfileRow);
             this.setCachedUser(mapped);
             return mapped;
           }
-        } catch {
+        } catch (err) {
+          logSupabaseError("AuthModel.getCurrentUser", err);
           // Fallback to localStorage cache when offline/unreachable
         }
       }
@@ -291,10 +298,13 @@ export class AuthModel {
         .eq("id", id)
         .maybeSingle();
 
-      if (!error && data) {
+      if (error) {
+        logSupabaseError("AuthModel.findUserById.select", error);
+      } else if (data) {
         return fromSupabaseRow(data as UserProfileRow);
       }
-    } catch {
+    } catch (err) {
+      logSupabaseError("AuthModel.findUserById", err);
       // Fallback handled by caller
     }
     return null;
@@ -316,10 +326,13 @@ export class AuthModel {
         .ilike("email", email.trim())
         .maybeSingle();
 
-      if (!error && data) {
+      if (error) {
+        logSupabaseError("AuthModel.findUserByEmail.select", error);
+      } else if (data) {
         return fromSupabaseRow(data as UserProfileRow);
       }
-    } catch {
+    } catch (err) {
+      logSupabaseError("AuthModel.findUserByEmail", err);
       // Fallback handled by caller
     }
     return null;
@@ -332,10 +345,15 @@ export class AuthModel {
       const client = getSupabaseClient();
       if (client) {
         try {
-          await client
+          const { error } = await client
             .from(TABLE_NAME)
             .upsert(toSupabaseRow(user), { onConflict: "id" });
-        } catch {
+
+          if (error) {
+            logSupabaseError("AuthModel.setCurrentUser.upsert", error);
+          }
+        } catch (err) {
+          logSupabaseError("AuthModel.setCurrentUser", err);
           // Already persisted in localStorage fallback
         }
       }

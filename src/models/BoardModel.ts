@@ -1,4 +1,8 @@
-import { canUseSupabase, getSupabaseClient } from "@/lib/supabaseClient";
+import {
+  canUseSupabase,
+  getSupabaseClient,
+  logSupabaseError,
+} from "@/lib/supabaseClient";
 import { AuthModel } from "./AuthModel";
 import { CardItem, SEED_CARDS } from "./CardModel";
 
@@ -163,7 +167,9 @@ export class BoardModel {
             .eq("id", uid)
             .maybeSingle();
 
-          if (!error) {
+          if (error) {
+            logSupabaseError("BoardModel.getCards.select", error);
+          } else {
             const row = data as AcademicStateRow | null;
             if (row && Array.isArray(row.cards) && row.cards.length > 0) {
               this.setLocalCards(row.cards, uid);
@@ -172,7 +178,7 @@ export class BoardModel {
 
             // State not yet in Supabase: seed & upsert
             const initial = this.getLocalCards(uid);
-            await client.from(TABLE_NAME).upsert(
+            const { error: seedError } = await client.from(TABLE_NAME).upsert(
               {
                 id: uid,
                 user_id: uid,
@@ -181,9 +187,13 @@ export class BoardModel {
               },
               { onConflict: "id" }
             );
+            if (seedError) {
+              logSupabaseError("BoardModel.getCards.seedUpsert", seedError);
+            }
             return initial;
           }
-        } catch {
+        } catch (err) {
+          logSupabaseError("BoardModel.getCards", err);
           // Fallback to localStorage
         }
       }
@@ -200,7 +210,7 @@ export class BoardModel {
       const client = getSupabaseClient();
       if (client) {
         try {
-          await client.from(TABLE_NAME).upsert(
+          const { error } = await client.from(TABLE_NAME).upsert(
             {
               id: uid,
               user_id: uid,
@@ -209,7 +219,11 @@ export class BoardModel {
             },
             { onConflict: "id" }
           );
-        } catch {
+          if (error) {
+            logSupabaseError("BoardModel.saveCards.upsert", error);
+          }
+        } catch (err) {
+          logSupabaseError("BoardModel.saveCards", err);
           // Already saved to localStorage fallback
         }
       }
@@ -224,7 +238,7 @@ export class BoardModel {
       const client = getSupabaseClient();
       if (client) {
         try {
-          await client.from(TABLE_NAME).upsert(
+          const { error } = await client.from(TABLE_NAME).upsert(
             {
               id: uid,
               user_id: uid,
@@ -233,7 +247,11 @@ export class BoardModel {
             },
             { onConflict: "id" }
           );
-        } catch {
+          if (error) {
+            logSupabaseError("BoardModel.resetToSeed.upsert", error);
+          }
+        } catch (err) {
+          logSupabaseError("BoardModel.resetToSeed", err);
           // Already reset in localStorage fallback
         }
       }

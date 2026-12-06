@@ -30,8 +30,47 @@ export function isNetworkOnline(): boolean {
   return navigator.onLine !== false;
 }
 
+let hasLoggedSkipWarning = false;
+
 export function canUseSupabase(): boolean {
-  return isSupabaseConfigured() && isNetworkOnline();
+  const configured = isSupabaseConfigured();
+  const online = isNetworkOnline();
+
+  if (!configured && !hasLoggedSkipWarning) {
+    hasLoggedSkipWarning = true;
+    console.warn(
+      "[ORBIT Supabase] Variabel NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY belum terkonfigurasi valid. Menggunakan fallback localStorage."
+    );
+  } else if (configured && !online && !hasLoggedSkipWarning) {
+    hasLoggedSkipWarning = true;
+    console.warn(
+      "[ORBIT Supabase] Koneksi perangkat sedang offline. Menggunakan fallback localStorage."
+    );
+  }
+
+  return configured && online;
+}
+
+export function logSupabaseError(operation: string, error: unknown): void {
+  if (!error) return;
+  if (typeof error === "object" && error !== null) {
+    const errObj = error as {
+      code?: string;
+      message?: string;
+      details?: string | null;
+      hint?: string | null;
+      status?: number;
+    };
+    console.error(`[ORBIT Supabase Error] ${operation}:`, {
+      code: errObj.code,
+      message: errObj.message || String(error),
+      details: errObj.details,
+      hint: errObj.hint,
+      status: errObj.status,
+    });
+    return;
+  }
+  console.error(`[ORBIT Supabase Error] ${operation}:`, error);
 }
 
 let cachedClient: SupabaseClient | null = null;
